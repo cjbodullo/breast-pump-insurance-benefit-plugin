@@ -12,7 +12,12 @@ BenefitChecker front end for the BabyBrands breast pump insurance guide.
 2. Activate **Breast Pump Insurance Benefit**.
 3. Add `[bbib_insurance_guide]` to a page.
 
-Optional attribute: `return_url` (falls back to the guide Settings return URL, then the site home).
+Optional attributes:
+
+- `return_url`: falls back to the guide Settings return URL, then the site home.
+- `amount_step`: `on` shows the "$ amount / coverage percentage" page and the estimate on the thank-you page. `off` (default) skips it and submits from step 2.
+
+Example: `[bbib_insurance_guide amount_step="on"]`
 
 URL parameters `source` and `campaign` use the same allowlists as the guide plugin.
 

@@ -364,6 +364,15 @@
     accent-color: var(--bbib-teal);
 }
 
+.bbib-rows-inline {
+    flex-direction: row;
+    gap: 28px;
+}
+
+.bbib-shell fieldset.bbib-field legend {
+    margin-bottom: 4px;
+}
+
 .bbib-areas {
     display: flex;
     flex-direction: column;

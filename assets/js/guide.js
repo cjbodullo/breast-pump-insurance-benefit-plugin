@@ -13,12 +13,27 @@
 
     var INSURERS = cfg.insurers;
     var KEY = 'bbib_guide_v1';
-    var VIEWS = ['page1', 'page2', 'amount', 'thanks'];
+    // Controlled by the shortcode: [bbib_insurance_guide amount_step="on"]. Default is off.
+    // wp_localize_script sends true as "1" and false as "".
+    var SHOW_AMOUNT_STEP = cfg.showAmountStep === true || cfg.showAmountStep === '1' || cfg.showAmountStep === 1;
+    var VIEWS = SHOW_AMOUNT_STEP ? ['page1', 'page2', 'amount', 'thanks'] : ['page1', 'page2', 'thanks'];
     var RETAILERS = ['Amazon.ca', 'Walmart', 'Shoppers Drug Mart', 'Babies R Us', 'Brand website', 'Other'];
     var TIMINGS = ['Within 30 days', 'In 1–3 months', 'In 3+ months', 'Already bought'];
     var BRANDS = ['Medela', 'Momcozy', 'Spectra', 'Philips Avent', 'Lansinoh', 'Elvie', 'Willow', 'Other', "I haven't decided yet"];
+    var GROUP_PLAN = [
+        { value: 'yes', label: 'Yes' },
+        { value: 'no', label: 'No' }
+    ];
+    var PUMP_TYPES = [
+        { value: 'manual', label: 'Manual breast pump' },
+        { value: 'single_electric', label: 'Single electric breast pump' },
+        { value: 'double_electric', label: 'Double electric breast pump' },
+        { value: 'wearable', label: 'Wearable hands-free breast pump' }
+    ];
     var DEFAULT = {
         view: 'page1',
+        groupPlan: '',
+        pumpType: '',
         insurer: '',
         otherInsurer: '',
         email: '',
@@ -55,6 +70,9 @@
         state = clone(DEFAULT);
     }
 
+    if (state.view === 'amount' && !SHOW_AMOUNT_STEP) {
+        state.view = 'page2';
+    }
     if (VIEWS.indexOf(state.view) === -1) {
         state.view = 'page1';
     }
@@ -148,6 +166,9 @@
     }
 
     function canAdvanceStep1() {
+        if (!state.groupPlan || !state.pumpType) {
+            return false;
+        }
         if (!state.insurer || !isValidEmail(state.email)) {
             return false;
         }
@@ -161,6 +182,14 @@
         var insurerEl = root.querySelector('#insurer');
         var emailEl = root.querySelector('#email');
         var otherEl = root.querySelector('#otherInsurer');
+        var groupEl = root.querySelector('input[name="groupPlan"]:checked');
+        var pumpEl = root.querySelector('input[name="pumpType"]:checked');
+        if (groupEl) {
+            state.groupPlan = groupEl.value;
+        }
+        if (pumpEl) {
+            state.pumpType = pumpEl.value;
+        }
         if (insurerEl) {
             state.insurer = insurerEl.value || '';
         }
@@ -262,7 +291,7 @@
     }
 
     function isValidAmount() {
-        if (state.noAmount) {
+        if (!SHOW_AMOUNT_STEP || state.noAmount) {
             return true;
         }
         return /^\d{1,3}$/.test(String(state.amount || '')) && Number(state.amount) <= 999 && isValidPercent();
@@ -378,6 +407,13 @@
         });
     }
 
+    function radioGroup(name, legend, options, selected, extraClass) {
+        var rows = options.map(function (option) {
+            return '<label class="bbib-check"><input type="radio" name="' + esc(name) + '" value="' + esc(option.value) + '"' + (selected === option.value ? ' checked' : '') + '>' + esc(option.label) + '</label>';
+        }).join('');
+        return '<fieldset class="bbib-field"><legend class="bbib-label">' + esc(legend) + '</legend><div class="' + (extraClass || 'bbib-rows') + '">' + rows + '</div></fieldset>';
+    }
+
     function page1() {
         var other = state.insurer === 'other'
             ? '<div class="bbib-field"><label class="bbib-label" for="otherInsurer">Insurance company name</label><input class="bbib-input" type="text" name="otherInsurer" id="otherInsurer" maxlength="100" value="' + esc(state.otherInsurer) + '"></div>'
@@ -386,6 +422,8 @@
             progress('STEP 1 OF 3 / YOUR INSURER', 1) +
             errorBox() +
             '<section class="bbib-hero"><h1>Your Insurance Could Help Pay for Your Breast Pump!</h1><p>Find out if your plan covers a breast pump and how much you may be eligible to receive.</p><div class="bbib-hero-rule"></div></section>' +
+            radioGroup('groupPlan', 'Do you or your partner/spouse have a group health plan?', GROUP_PLAN, state.groupPlan, 'bbib-rows bbib-rows-inline') +
+            radioGroup('pumpType', 'What type of breast pump are you considering purchasing?', PUMP_TYPES, state.pumpType) +
             '<div class="bbib-field"><label class="bbib-label" for="insurer">Which insurance company do you have?</label>' +
             selectHtml('insurer', insurerOptions(), 'Select an insurance company', state.insurer) + '</div>' +
             other +
@@ -443,9 +481,12 @@
         var url = entry && entry.url ? entry.url : '';
         var ready = canGoToInsurer();
         var disabledAttr = ready ? '' : ' disabled';
+        var micro = SHOW_AMOUNT_STEP
+            ? 'Opens in a new tab and continues to your results here<br>so you can report what you find.'
+            : 'Opens in a new tab. Your answers are saved here.';
         var action = url
-            ? '<button type="button" class="bbib-btn bbib-btn-dark" data-action="open-insurer"' + disabledAttr + '>Go to ' + esc(name) + ' Website<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg></button><p class="bbib-micro">Opens in a new tab and continues to your results here<br>so you can report what you find.</p>'
-            : '<button type="button" class="bbib-btn bbib-btn-dark" data-action="enter-amount"' + disabledAttr + '>Enter the amount you found</button>';
+            ? '<button type="button" class="bbib-btn bbib-btn-dark" data-action="open-insurer"' + disabledAttr + '>Go to ' + esc(name) + ' Website<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg></button><p class="bbib-micro">' + micro + '</p>'
+            : '<button type="button" class="bbib-btn bbib-btn-dark" data-action="enter-amount"' + disabledAttr + '>' + (SHOW_AMOUNT_STEP ? 'Enter the amount you found' : 'Submit my answers') + '</button>';
         return '<main class="bbib-page">' +
             progress('STEP 2 OF 3 / FIND YOUR COVERAGE', 2) +
             errorBox() +
@@ -496,13 +537,17 @@
             '<div class="bbib-summary-title">Your reported results</div>' +
             '<div class="bbib-summary-row"><small>Insurance company</small><strong>' + esc(insurerName()) + '</strong></div>' +
             '<div class="bbib-summary-row"><small>Email</small><strong>' + esc(state.email) + '</strong></div>' +
-            '<div class="bbib-summary-row is-amount"><small>Dollar amount you reported</small><strong>' + esc(money) + '</strong><small>CAD · Self-reported · Not a payment guarantee</small></div>' +
-            (!state.noAmount && state.percent !== ''
+            (SHOW_AMOUNT_STEP
+                ? '<div class="bbib-summary-row is-amount"><small>Dollar amount you reported</small><strong>' + esc(money) + '</strong><small>CAD · Self-reported · Not a payment guarantee</small></div>'
+                : '') +
+            (SHOW_AMOUNT_STEP && !state.noAmount && state.percent !== ''
                 ? '<div class="bbib-summary-row"><small>Coverage percentage you reported</small><strong>' + esc(cleanPercent(state.percent)) + '%</strong></div>'
                 : '') +
             '</section>' +
-            estimateBox() +
-            '<p class="bbib-thanks-note">Your insurer decides eligibility and reimbursement. A dollar limit may be subject to a percentage, remaining benefits and other conditions.</p>' +
+            (SHOW_AMOUNT_STEP ? estimateBox() : '') +
+            '<p class="bbib-thanks-note">' + (SHOW_AMOUNT_STEP
+                ? 'Your insurer decides eligibility and reimbursement. A dollar limit may be subject to a percentage, remaining benefits and other conditions.'
+                : 'Your insurer decides eligibility and reimbursement.') + '</p>' +
             '<div class="bbib-actions">' +
             '<button type="button" class="bbib-btn bbib-btn-dark" data-action="return">Return to BabyBrands</button>' +
             '<button type="button" class="bbib-btn-link" data-action="edit">Edit my answers</button>' +
@@ -624,6 +669,8 @@
             state.responseId = response.id;
             state.responseVersion = response.rowVersion;
             state.email = response.email || state.email;
+            state.groupPlan = response.groupPlan || state.groupPlan;
+            state.pumpType = response.pumpType || state.pumpType;
             state.amount = response.amount || '';
             state.noAmount = !!response.noAmount;
             state.percent = cleanPercent(response.percent);
@@ -705,10 +752,28 @@
     }
 
     function responseBody() {
+        if (!SHOW_AMOUNT_STEP) {
+            // No amount was asked: save as "unclear" with no amount, not as "couldn't find".
+            return {
+                coverage: 'unclear',
+                email: String(state.email || '').trim(),
+                groupPlan: state.groupPlan || '',
+                pumpType: state.pumpType || '',
+                amount: '',
+                noAmount: false,
+                percent: '',
+                brands: state.brands,
+                retailer: toApiRetailer(state.retailer),
+                timing: toApiTiming(state.timing),
+                noticeVersion: cfg.noticeVersion || ''
+            };
+        }
         var noAmount = !!state.noAmount;
         return {
             coverage: noAmount ? 'unclear' : 'yes',
             email: String(state.email || '').trim(),
+            groupPlan: state.groupPlan || '',
+            pumpType: state.pumpType || '',
             amount: noAmount ? '' : String(state.amount || ''),
             noAmount: noAmount,
             percent: noAmount ? '' : String(state.percent || ''),
@@ -825,7 +890,11 @@
                     window.open(entry.url, '_blank', 'noopener,noreferrer');
                     track('insurer_website_clicked', 2);
                 }
-                go('amount');
+                if (SHOW_AMOUNT_STEP) {
+                    go('amount');
+                } else {
+                    finishAmount(actionEl);
+                }
                 return;
             }
             if (action === 'enter-amount') {
@@ -834,7 +903,11 @@
                     refreshInsurerButton();
                     return;
                 }
-                go('amount');
+                if (SHOW_AMOUNT_STEP) {
+                    go('amount');
+                } else {
+                    finishAmount(actionEl);
+                }
                 return;
             }
             if (action === 'close-amount') {
@@ -842,7 +915,7 @@
                 return;
             }
             if (action === 'edit') {
-                go('amount');
+                go(SHOW_AMOUNT_STEP ? 'amount' : 'page2');
                 return;
             }
             if (action === 'return') {
@@ -873,6 +946,11 @@
                 return;
             }
             if (name === 'email' || name === 'otherInsurer') {
+                refreshNextButton();
+                return;
+            }
+            if (name === 'groupPlan' || name === 'pumpType') {
+                state[name] = event.target.value;
                 refreshNextButton();
                 return;
             }

@@ -29,15 +29,25 @@ function bbib_register_assets()
         'bbib-guide',
         BBIB_PLUGIN_URL . 'assets/css/guide.css',
         ['bbib-fonts'],
-        BBIB_VERSION
+        bbib_asset_version('assets/css/guide.css')
     );
     wp_register_script(
         'bbib-guide',
         BBIB_PLUGIN_URL . 'assets/js/guide.js',
         [],
-        BBIB_VERSION,
+        bbib_asset_version('assets/js/guide.js'),
         true
     );
+}
+
+/**
+ * Version string that changes whenever the file changes, so browsers never use a stale copy.
+ */
+function bbib_asset_version($relative)
+{
+    $path = plugin_dir_path(BBIB_PLUGIN_FILE) . $relative;
+    $mtime = file_exists($path) ? filemtime($path) : false;
+    return $mtime ? BBIB_VERSION . '.' . $mtime : BBIB_VERSION;
 }
 
 add_action('wp_enqueue_scripts', 'bbib_register_assets');
@@ -50,6 +60,8 @@ function bbib_render_shortcode($atts)
     $atts = shortcode_atts(
         [
             'return_url' => home_url('/'),
+            // "on" shows the $ amount / percentage step; "off" (default) skips it.
+            'amount_step' => 'off',
         ],
         $atts,
         'bbib_insurance_guide'
@@ -83,6 +95,7 @@ function bbib_render_shortcode($atts)
         'campaign' => $campaign,
         'restUrl' => esc_url_raw(rest_url('bbgc/v1')),
         'noticeVersion' => $noticeVersion,
+        'showAmountStep' => in_array(strtolower(trim((string) $atts['amount_step'])), ['on', 'yes', 'true', '1'], true),
         'notice' => __('When you finish, BabyBrands Gift Club will store your answers to improve this guide. Your answers are self-reported, not verified by BabyBrands Gift Club.', 'breast-pump-insurance-benefit-plugin'),
         'insurers' => $directory,
         'privacy' => __('This guide asks for the answers you choose to enter, including your email so BabyBrands Gift Club can link them to your registration. Insurance logins, member numbers, prescriptions and medical documents are not collected here. Browsing the guide is not a signup for marketing.', 'breast-pump-insurance-benefit-plugin'),
