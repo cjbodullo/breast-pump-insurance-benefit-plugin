@@ -19,7 +19,7 @@
     var VIEWS = SHOW_AMOUNT_STEP ? ['page1', 'page2', 'amount', 'thanks'] : ['page1', 'page2', 'thanks'];
     var RETAILERS = ['Amazon.ca', 'Walmart', 'Shoppers Drug Mart', 'Babies R Us', 'Brand website', 'Other'];
     var TIMINGS = ['Within 30 days', 'In 1–3 months', 'In 3+ months', 'Already bought'];
-    var BRANDS = ['Medela', 'Momcozy', 'Spectra', 'Philips Avent', 'Lansinoh', 'Other', "I haven't decided yet"];
+    var BRANDS = ['Medela', 'Momcozy', 'Spectra', 'Philips Avent', 'Lansinoh', 'EUFY', 'Other', "I haven't decided yet"];
     var GROUP_PLAN = [
         { value: 'yes', label: 'Yes' },
         { value: 'no', label: 'No' }
