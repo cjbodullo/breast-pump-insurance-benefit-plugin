@@ -19,21 +19,24 @@
     var VIEWS = SHOW_AMOUNT_STEP ? ['page1', 'page2', 'amount', 'thanks'] : ['page1', 'page2', 'thanks'];
     var RETAILERS = ['Amazon.ca', 'Walmart', 'Shoppers Drug Mart', 'Babies R Us', 'Brand website', 'Other'];
     var TIMINGS = ['Within 30 days', 'In 1–3 months', 'In 3+ months', 'Already bought'];
-    var BRANDS = ['Medela', 'Momcozy', 'Spectra', 'Philips Avent', 'Lansinoh', 'Elvie', 'Willow', 'Other', "I haven't decided yet"];
+    var BRANDS = ['Medela', 'Momcozy', 'Spectra', 'Philips Avent', 'Lansinoh', 'Other', "I haven't decided yet"];
     var GROUP_PLAN = [
         { value: 'yes', label: 'Yes' },
         { value: 'no', label: 'No' }
     ];
     var PUMP_TYPES = [
         { value: 'manual', label: 'Manual breast pump' },
-        { value: 'single_electric', label: 'Single electric breast pump' },
         { value: 'double_electric', label: 'Double electric breast pump' },
-        { value: 'wearable', label: 'Wearable hands-free breast pump' }
+        { value: 'wearable', label: 'Wearable hands-free breast pump' },
+        { value: 'undecided', label: "I haven't decided yet" },
+        { value: 'no_purchase', label: "I don't plan to purchase a breast pump" }
     ];
+    // These two can't be combined with any other pump type.
+    var PUMP_EXCLUSIVE = ['undecided', 'no_purchase'];
     var DEFAULT = {
         view: 'page1',
         groupPlan: '',
-        pumpType: '',
+        pumpTypes: [],
         insurer: '',
         otherInsurer: '',
         email: '',
@@ -62,6 +65,17 @@
             if (!Array.isArray(state.brands)) {
                 state.brands = [];
             }
+            // Drop brands that are no longer offered (e.g. Elvie, Willow).
+            state.brands = state.brands.filter(function (b) { return BRANDS.indexOf(b) !== -1; });
+            if (!Array.isArray(state.pumpTypes)) {
+                // Older sessions stored a single "pumpType" string.
+                state.pumpTypes = state.pumpType ? [state.pumpType] : [];
+            }
+            delete state.pumpType;
+            // Drop options that are no longer offered (e.g. "single_electric").
+            state.pumpTypes = state.pumpTypes.filter(function (p) {
+                return PUMP_TYPES.some(function (o) { return o.value === p; });
+            });
             if (state.timing) {
                 state.timing = normalizeTiming(state.timing);
             }
@@ -76,7 +90,10 @@
     if (VIEWS.indexOf(state.view) === -1) {
         state.view = 'page1';
     }
-    if (!state.insurer && state.view !== 'page1') {
+    if (state.view !== 'page1' && hasPlan() && !state.insurer) {
+        state.view = 'page1';
+    }
+    if (state.view === 'page2' && !needsPage2()) {
         state.view = 'page1';
     }
 
@@ -165,11 +182,28 @@
         return email !== '' && email.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
     }
 
+    function hasPlan() {
+        // Only an explicit "No" skips the insurer question.
+        return state.groupPlan !== 'no';
+    }
+
+    function plansToBuy() {
+        return state.pumpTypes.indexOf('no_purchase') === -1;
+    }
+
+    function needsPage2() {
+        // Step 2 holds the shopping questions and the insurer coverage part.
+        return hasPlan() || plansToBuy();
+    }
+
     function canAdvanceStep1() {
-        if (!state.groupPlan || !state.pumpType) {
+        if (!state.groupPlan || !state.pumpTypes.length || !isValidEmail(state.email)) {
             return false;
         }
-        if (!state.insurer || !isValidEmail(state.email)) {
+        if (!hasPlan()) {
+            return true;
+        }
+        if (!state.insurer) {
             return false;
         }
         if (state.insurer === 'other' && !String(state.otherInsurer || '').trim()) {
@@ -183,12 +217,14 @@
         var emailEl = root.querySelector('#email');
         var otherEl = root.querySelector('#otherInsurer');
         var groupEl = root.querySelector('input[name="groupPlan"]:checked');
-        var pumpEl = root.querySelector('input[name="pumpType"]:checked');
         if (groupEl) {
             state.groupPlan = groupEl.value;
         }
-        if (pumpEl) {
-            state.pumpType = pumpEl.value;
+        if (root.querySelector('input[name="pumpTypes"]')) {
+            state.pumpTypes = Array.prototype.map.call(
+                root.querySelectorAll('input[name="pumpTypes"]:checked'),
+                function (el) { return el.value; }
+            );
         }
         if (insurerEl) {
             state.insurer = insurerEl.value || '';
@@ -277,7 +313,7 @@
         syncStep2FromDom();
         if (state.view === 'page2') {
             setButtonEnabled(
-                guide.querySelector('[data-action="open-insurer"], [data-action="enter-amount"]'),
+                guide.querySelector('[data-action="open-insurer"], [data-action="enter-amount"], [data-action="submit-now"]'),
                 canGoToInsurer()
             );
         }
@@ -291,7 +327,7 @@
     }
 
     function isValidAmount() {
-        if (!SHOW_AMOUNT_STEP || state.noAmount) {
+        if (!SHOW_AMOUNT_STEP || !hasPlan() || state.noAmount) {
             return true;
         }
         return /^\d{1,3}$/.test(String(state.amount || '')) && Number(state.amount) <= 999 && isValidPercent();
@@ -414,21 +450,33 @@
         return '<fieldset class="bbib-field"><legend class="bbib-label">' + esc(legend) + '</legend><div class="' + (extraClass || 'bbib-rows') + '">' + rows + '</div></fieldset>';
     }
 
+    function checkboxGroup(name, legend, options, selected, help) {
+        var rows = options.map(function (option) {
+            return '<label class="bbib-check"><input type="checkbox" name="' + esc(name) + '" value="' + esc(option.value) + '"' + (selected.indexOf(option.value) !== -1 ? ' checked' : '') + '>' + esc(option.label) + '</label>';
+        }).join('');
+        return '<fieldset class="bbib-field"><legend class="bbib-label">' + esc(legend) + '</legend>' +
+            (help ? '<span class="bbib-help">' + esc(help) + '</span>' : '') +
+            '<div class="bbib-rows">' + rows + '</div></fieldset>';
+    }
+
     function page1() {
-        var other = state.insurer === 'other'
-            ? '<div class="bbib-field"><label class="bbib-label" for="otherInsurer">Insurance company name</label><input class="bbib-input" type="text" name="otherInsurer" id="otherInsurer" maxlength="100" value="' + esc(state.otherInsurer) + '"></div>'
-            : '';
+        var insurerHtml = '';
+        if (hasPlan()) {
+            insurerHtml = '<div class="bbib-field"><label class="bbib-label" for="insurer">Which insurance company do you have?</label>' +
+                selectHtml('insurer', insurerOptions(), 'Select an insurance company', state.insurer) + '</div>' +
+                (state.insurer === 'other'
+                    ? '<div class="bbib-field"><label class="bbib-label" for="otherInsurer">Insurance company name</label><input class="bbib-input" type="text" name="otherInsurer" id="otherInsurer" maxlength="100" value="' + esc(state.otherInsurer) + '"></div>'
+                    : '');
+        }
         return '<main class="bbib-page">' +
-            progress('STEP 1 OF 3 / YOUR INSURER', 1) +
+            progress(hasPlan() ? 'STEP 1 OF 3 / YOUR INSURER' : 'STEP 1 OF 3 / ABOUT YOU', 1) +
             errorBox() +
             '<section class="bbib-hero"><h1>Your Insurance Could Help Pay for Your Breast Pump!</h1><p>Find out if your plan covers a breast pump and how much you may be eligible to receive.</p><div class="bbib-hero-rule"></div></section>' +
-            radioGroup('groupPlan', 'Do you or your partner/spouse have a group health plan?', GROUP_PLAN, state.groupPlan, 'bbib-rows bbib-rows-inline') +
-            radioGroup('pumpType', 'What type of breast pump are you considering purchasing?', PUMP_TYPES, state.pumpType) +
-            '<div class="bbib-field"><label class="bbib-label" for="insurer">Which insurance company do you have?</label>' +
-            selectHtml('insurer', insurerOptions(), 'Select an insurance company', state.insurer) + '</div>' +
-            other +
+            radioGroup('groupPlan', 'Do you or your partner/spouse have an extended health insurance plan?', GROUP_PLAN, state.groupPlan, 'bbib-rows bbib-rows-inline') +
+            checkboxGroup('pumpTypes', 'What type of breast pump are you considering purchasing?', PUMP_TYPES, state.pumpTypes, 'Select all that apply.') +
+            insurerHtml +
             '<div class="bbib-field"><label class="bbib-label" for="email">Email</label><input class="bbib-input" type="email" name="email" id="email" maxlength="190" autocomplete="email" value="' + esc(state.email) + '"><span class="bbib-help">Use the email from your BabyBrands registration.</span></div>' +
-            '<button type="button" class="bbib-btn bbib-btn-primary" data-action="next-page1"' + (canAdvanceStep1() ? '' : ' disabled') + '>Next</button>' +
+            '<button type="button" class="bbib-btn bbib-btn-primary" data-action="next-page1"' + (canAdvanceStep1() ? '' : ' disabled') + '>' + (needsPage2() ? 'Next' : 'Submit my answers') + '</button>' +
             '</main>' + footer();
     }
 
@@ -446,6 +494,10 @@
     }
 
     function canGoToInsurer() {
+        if (!plansToBuy()) {
+            // Shopping questions are hidden for "I don't plan to purchase a breast pump".
+            return true;
+        }
         return state.brands.length > 0 && !!String(state.retailer || '').trim() && !!String(state.timing || '').trim();
     }
 
@@ -475,6 +527,17 @@
     }
 
     function page2() {
+        if (!hasPlan()) {
+            // No extended health plan: only the shopping questions, then submit.
+            return '<main class="bbib-page">' +
+                progress('STEP 2 OF 3 / YOUR SHOPPING PLANS', 2) +
+                errorBox() +
+                shopping() +
+                '<button type="button" class="bbib-btn bbib-btn-dark" data-action="submit-now"' + (canGoToInsurer() ? '' : ' disabled') + '>Submit my answers</button>' +
+                '<p class="bbib-micro">Free to use · No obligation to purchase</p>' +
+                '<button type="button" class="bbib-btn-link" data-action="back-page1">Back</button>' +
+                '</main>' + footer();
+        }
         var entry = currentInsurer();
         var name = entry ? entry.name : '';
         var login = entry ? (entry.login || entry.existing_help || entry.existingHelp || '') : '';
@@ -482,15 +545,15 @@
         var ready = canGoToInsurer();
         var disabledAttr = ready ? '' : ' disabled';
         var micro = SHOW_AMOUNT_STEP
-            ? 'Opens in a new tab and continues to your results here<br>so you can report what you find.'
-            : 'Opens in a new tab. Your answers are saved here.';
+            ? '<p class="bbib-micro">Opens in a new tab and continues to your results here<br>so you can report what you find.</p>'
+            : '';
         var action = url
-            ? '<button type="button" class="bbib-btn bbib-btn-dark" data-action="open-insurer"' + disabledAttr + '>Go to ' + esc(name) + ' Website<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg></button><p class="bbib-micro">' + micro + '</p>'
+            ? '<button type="button" class="bbib-btn bbib-btn-dark" data-action="open-insurer"' + disabledAttr + '>Go to ' + esc(name) + ' Website<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg></button>' + micro
             : '<button type="button" class="bbib-btn bbib-btn-dark" data-action="enter-amount"' + disabledAttr + '>' + (SHOW_AMOUNT_STEP ? 'Enter the amount you found' : 'Submit my answers') + '</button>';
         return '<main class="bbib-page">' +
             progress('STEP 2 OF 3 / FIND YOUR COVERAGE', 2) +
             errorBox() +
-            shopping() +
+            (plansToBuy() ? shopping() : '') +
             areas() +
             '<section class="bbib-cover"><h1>Let\'s find your ' + esc(name) + ' coverage.</h1><p>Sign in on your insurer\'s website, then come back here to share what you find.<br><span class="bbib-help">' + esc(login) + '</span></p>' + action + '</section>' +
             '<p class="bbib-micro">Free to use · No obligation to purchase</p>' +
@@ -521,9 +584,6 @@
     }
 
     function thanks() {
-        var money = state.noAmount
-            ? 'I couldn\'t find a dollar amount'
-            : ('$' + formatAmountDisplay(state.amount));
         return '<main class="bbib-page bbib-thanks">' +
             progress('STEP 3 OF 3 / THANK YOU', 3) +
             errorBox() +
@@ -531,20 +591,9 @@
             '<div class="bbib-thanks-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></div>' +
             '<p class="bbib-thanks-kicker">GUIDE COMPLETE</p>' +
             '<h1>Thank you</h1>' +
-            '<p class="bbib-thanks-copy">Your answers were saved. Here is what you reported.</p>' +
+            '<p class="bbib-thanks-copy">Thank you, we hope this helped you identify your coverage.</p>' +
             '</div>' +
-            '<section class="bbib-summary">' +
-            '<div class="bbib-summary-title">Your reported results</div>' +
-            '<div class="bbib-summary-row"><small>Insurance company</small><strong>' + esc(insurerName()) + '</strong></div>' +
-            '<div class="bbib-summary-row"><small>Email</small><strong>' + esc(state.email) + '</strong></div>' +
-            (SHOW_AMOUNT_STEP
-                ? '<div class="bbib-summary-row is-amount"><small>Dollar amount you reported</small><strong>' + esc(money) + '</strong><small>CAD · Self-reported · Not a payment guarantee</small></div>'
-                : '') +
-            (SHOW_AMOUNT_STEP && !state.noAmount && state.percent !== ''
-                ? '<div class="bbib-summary-row"><small>Coverage percentage you reported</small><strong>' + esc(cleanPercent(state.percent)) + '%</strong></div>'
-                : '') +
-            '</section>' +
-            (SHOW_AMOUNT_STEP ? estimateBox() : '') +
+            (SHOW_AMOUNT_STEP && hasPlan() ? estimateBox() : '') +
             '<p class="bbib-thanks-note">' + (SHOW_AMOUNT_STEP
                 ? 'Your insurer decides eligibility and reimbursement. A dollar limit may be subject to a percentage, remaining benefits and other conditions.'
                 : 'Your insurer decides eligibility and reimbursement.') + '</p>' +
@@ -670,11 +719,15 @@
             state.responseVersion = response.rowVersion;
             state.email = response.email || state.email;
             state.groupPlan = response.groupPlan || state.groupPlan;
-            state.pumpType = response.pumpType || state.pumpType;
+            if (Array.isArray(response.pumpTypes) && response.pumpTypes.length) {
+                state.pumpTypes = response.pumpTypes.filter(function (p) {
+                    return PUMP_TYPES.some(function (o) { return o.value === p; });
+                });
+            }
             state.amount = response.amount || '';
             state.noAmount = !!response.noAmount;
             state.percent = cleanPercent(response.percent);
-            state.brands = response.brands || [];
+            state.brands = (response.brands || []).filter(function (b) { return BRANDS.indexOf(b) !== -1; });
             state.retailer = response.retailer || '';
             state.timing = normalizeTiming(response.timing || '');
             if (data.insurer) {
@@ -716,8 +769,8 @@
             }
             var step = state.view === 'page1' ? 1 : (state.view === 'thanks' ? 3 : 2);
             return api('PATCH', '/journey', {
-                insurer: state.insurer || '',
-                insurerOther: state.otherInsurer || '',
+                insurer: hasPlan() ? (state.insurer || '') : '',
+                insurerOther: hasPlan() ? (state.otherInsurer || '') : '',
                 step: step,
                 rowVersion: state.journeyVersion || 0
             }).then(function (data) {
@@ -752,36 +805,37 @@
     }
 
     function responseBody() {
-        if (!SHOW_AMOUNT_STEP) {
-            // No amount was asked: save as "unclear" with no amount, not as "couldn't find".
-            return {
-                coverage: 'unclear',
-                email: String(state.email || '').trim(),
-                groupPlan: state.groupPlan || '',
-                pumpType: state.pumpType || '',
-                amount: '',
-                noAmount: false,
-                percent: '',
-                brands: state.brands,
-                retailer: toApiRetailer(state.retailer),
-                timing: toApiTiming(state.timing),
-                noticeVersion: cfg.noticeVersion || ''
-            };
-        }
-        var noAmount = !!state.noAmount;
-        return {
-            coverage: noAmount ? 'unclear' : 'yes',
+        var buying = plansToBuy();
+        var body = {
             email: String(state.email || '').trim(),
             groupPlan: state.groupPlan || '',
-            pumpType: state.pumpType || '',
-            amount: noAmount ? '' : String(state.amount || ''),
-            noAmount: noAmount,
-            percent: noAmount ? '' : String(state.percent || ''),
-            brands: state.brands,
-            retailer: toApiRetailer(state.retailer),
-            timing: toApiTiming(state.timing),
+            pumpTypes: state.pumpTypes.slice(),
+            // Shopping answers are hidden (and not sent) for "I don't plan to purchase".
+            brands: buying ? state.brands : [],
+            retailer: buying ? toApiRetailer(state.retailer) : '',
+            timing: buying ? toApiTiming(state.timing) : '',
             noticeVersion: cfg.noticeVersion || ''
         };
+        if (!hasPlan()) {
+            // No extended health plan: no coverage to report.
+            body.coverage = 'no';
+            body.amount = '';
+            body.noAmount = false;
+            body.percent = '';
+        } else if (!SHOW_AMOUNT_STEP) {
+            // No amount was asked: save as "unclear" with no amount, not as "couldn't find".
+            body.coverage = 'unclear';
+            body.amount = '';
+            body.noAmount = false;
+            body.percent = '';
+        } else {
+            var noAmount = !!state.noAmount;
+            body.coverage = noAmount ? 'unclear' : 'yes';
+            body.amount = noAmount ? '' : String(state.amount || '');
+            body.noAmount = noAmount;
+            body.percent = noAmount ? '' : String(state.percent || '');
+        }
+        return body;
     }
 
     function submitResponse(isRetry) {
@@ -831,6 +885,70 @@
         });
     }
 
+    // "You are leaving the BabyBrands website" pop-up before opening the insurer site.
+    var leaveDialog = document.getElementById('bbib-leave');
+    var leaveTrigger = null;
+
+    function openInsurerSite(actionEl) {
+        var entry = currentInsurer();
+        if (entry && entry.url) {
+            window.open(entry.url, '_blank', 'noopener,noreferrer');
+            track('insurer_website_clicked', 2);
+        }
+        if (SHOW_AMOUNT_STEP) {
+            go('amount');
+        } else {
+            finishAmount(actionEl);
+        }
+    }
+
+    function confirmLeaving(actionEl) {
+        var name = insurerName() || 'your insurer';
+        if (!leaveDialog || !leaveDialog.showModal) {
+            // Very old browsers without <dialog>: use the built-in confirm box.
+            if (window.confirm('You are leaving the BabyBrands website. Continue to ' + name + '?')) {
+                openInsurerSite(actionEl);
+            }
+            return;
+        }
+        leaveTrigger = actionEl;
+        document.getElementById('bbib-leave-body').textContent =
+            'You\'re about to visit the ' + name + ' website in a new tab. BabyBrands Gift Club isn\'t responsible for the content of external websites.';
+        document.getElementById('bbib-leave-go').textContent = 'Continue to ' + name;
+        leaveDialog.showModal();
+    }
+
+    // Clicking the dark area outside a pop-up closes it, same as "Stay here" / "Close".
+    function closeOnBackdrop(dialog) {
+        if (!dialog) {
+            return;
+        }
+        dialog.addEventListener('click', function (event) {
+            if (event.target !== dialog) {
+                return; // A click on something inside the pop-up.
+            }
+            // The dialog's own padding is also event.target === dialog, so check the position.
+            var box = dialog.getBoundingClientRect();
+            var inside = event.clientX >= box.left && event.clientX <= box.right &&
+                event.clientY >= box.top && event.clientY <= box.bottom;
+            if (!inside) {
+                dialog.close();
+            }
+        });
+    }
+    closeOnBackdrop(leaveDialog);
+    closeOnBackdrop(document.getElementById('bbib-notice'));
+
+    if (leaveDialog) {
+        document.getElementById('bbib-leave-go').addEventListener('click', function () {
+            leaveDialog.close();
+            openInsurerSite(leaveTrigger);
+        });
+        document.getElementById('bbib-leave-stay').addEventListener('click', function () {
+            leaveDialog.close();
+        });
+    }
+
     var shell = document.getElementById('bbib-guide');
     if (shell) {
         shell.addEventListener('click', function (event) {
@@ -854,6 +972,11 @@
                     return;
                 }
                 state.error = '';
+                if (!needsPage2()) {
+                    // No plan and not buying: nothing left to ask, save now.
+                    finishAmount(actionEl);
+                    return;
+                }
                 actionEl.disabled = true;
                 ensureSession().then(function () {
                     return syncJourney();
@@ -885,16 +1008,7 @@
                     refreshInsurerButton();
                     return;
                 }
-                var entry = currentInsurer();
-                if (entry && entry.url) {
-                    window.open(entry.url, '_blank', 'noopener,noreferrer');
-                    track('insurer_website_clicked', 2);
-                }
-                if (SHOW_AMOUNT_STEP) {
-                    go('amount');
-                } else {
-                    finishAmount(actionEl);
-                }
+                confirmLeaving(actionEl);
                 return;
             }
             if (action === 'enter-amount') {
@@ -910,12 +1024,25 @@
                 }
                 return;
             }
+            if (action === 'submit-now') {
+                syncStep2FromDom();
+                if (!canGoToInsurer()) {
+                    refreshInsurerButton();
+                    return;
+                }
+                finishAmount(actionEl);
+                return;
+            }
             if (action === 'close-amount') {
                 finishAmount(actionEl);
                 return;
             }
             if (action === 'edit') {
-                go(SHOW_AMOUNT_STEP ? 'amount' : 'page2');
+                if (!needsPage2()) {
+                    go('page1');
+                } else {
+                    go(SHOW_AMOUNT_STEP && hasPlan() ? 'amount' : 'page2');
+                }
                 return;
             }
             if (action === 'return') {
@@ -949,9 +1076,26 @@
                 refreshNextButton();
                 return;
             }
-            if (name === 'groupPlan' || name === 'pumpType') {
-                state[name] = event.target.value;
-                refreshNextButton();
+            if (name === 'groupPlan') {
+                state.groupPlan = event.target.value;
+                // Re-render to show or hide the insurance company question.
+                render();
+                return;
+            }
+            if (name === 'pumpTypes') {
+                var pump = event.target.value;
+                if (!event.target.checked) {
+                    state.pumpTypes = state.pumpTypes.filter(function (p) { return p !== pump; });
+                } else if (PUMP_EXCLUSIVE.indexOf(pump) !== -1) {
+                    // "I haven't decided yet" / "I don't plan to purchase" replace everything else.
+                    state.pumpTypes = [pump];
+                } else {
+                    state.pumpTypes = state.pumpTypes.filter(function (p) {
+                        return PUMP_EXCLUSIVE.indexOf(p) === -1 && p !== pump;
+                    });
+                    state.pumpTypes.push(pump);
+                }
+                render();
                 return;
             }
             if (name === 'retailer') {

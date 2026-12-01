@@ -124,6 +124,14 @@ function bbib_render_shortcode($atts)
             <p id="bbib-notice-body"></p>
             <button type="button" class="bbib-btn bbib-btn-dark" id="bbib-close-notice"><?php esc_html_e('Close', 'breast-pump-insurance-benefit-plugin'); ?></button>
         </dialog>
+        <dialog id="bbib-leave" class="bbib-dialog" aria-labelledby="bbib-leave-title">
+            <h2 id="bbib-leave-title"><?php esc_html_e('You are leaving the BabyBrands website', 'breast-pump-insurance-benefit-plugin'); ?></h2>
+            <p id="bbib-leave-body"></p>
+            <div class="bbib-actions">
+                <button type="button" class="bbib-btn bbib-btn-dark" id="bbib-leave-go"></button>
+                <button type="button" class="bbib-btn bbib-btn-outline" id="bbib-leave-stay"><?php esc_html_e('Stay here', 'breast-pump-insurance-benefit-plugin'); ?></button>
+            </div>
+        </dialog>
     </div>
     <?php
 

@@ -306,6 +306,21 @@
     min-height: 44px;
 }
 
+.bbib-shell button.bbib-btn-outline,
+.bbib-btn-outline {
+    background: #fff !important;
+    color: var(--bbib-dark-btn) !important;
+    border: 1.5px solid var(--bbib-dark-btn) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    min-height: 44px;
+}
+
+.bbib-shell button.bbib-btn-outline:hover,
+.bbib-shell button.bbib-btn-outline:focus-visible {
+    background: #F2F5F5 !important;
+}
+
 .bbib-btn-link {
     background: transparent;
     border: none;
@@ -611,6 +626,7 @@
 
 .bbib-thanks-note {
     margin: 0;
+    text-align: center;
     font-size: 11px;
     line-height: 1.55;
     color: var(--bbib-muted);
@@ -720,25 +736,69 @@
     padding: 0;
 }
 
-#bbib-notice {
+#bbib-notice,
+#bbib-leave {
     border: 1px solid var(--bbib-line);
     border-radius: 12px;
     padding: 20px;
     max-width: 340px;
 }
 
-#bbib-notice::backdrop {
+#bbib-notice::backdrop,
+#bbib-leave::backdrop {
     background: rgba(46, 59, 59, 0.35);
 }
 
-#bbib-notice h2 {
+#bbib-notice h2,
+#bbib-leave h2 {
     font-family: Nunito, Inter, sans-serif;
     font-size: 18px;
     color: var(--bbib-heading);
     margin-bottom: 10px;
 }
 
-#bbib-notice p {
+#bbib-leave .bbib-actions {
+    align-items: stretch;
+}
+
+/* Pop-up entrance: fade in, rise slightly and scale up. */
+#bbib-notice[open],
+#bbib-leave[open] {
+    animation: bbib-pop-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#bbib-notice[open]::backdrop,
+#bbib-leave[open]::backdrop {
+    animation: bbib-fade-in 0.28s ease-out;
+}
+
+@keyframes bbib-pop-in {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.94);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes bbib-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #bbib-notice[open],
+    #bbib-leave[open],
+    #bbib-notice[open]::backdrop,
+    #bbib-leave[open]::backdrop {
+        animation: none;
+    }
+}
+
+#bbib-notice p,
+#bbib-leave p {
     font-size: 13px;
     line-height: 1.55;
     color: var(--bbib-body);
