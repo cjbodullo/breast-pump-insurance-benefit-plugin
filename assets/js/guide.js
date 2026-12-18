@@ -20,6 +20,19 @@
     var RETAILERS = ['Amazon.ca', 'Walmart', 'Shoppers Drug Mart', 'Babies R Us', 'Brand website', 'Other'];
     var TIMINGS = ['Within 30 days', 'In 1–3 months', 'In 3+ months', 'Already bought'];
     var BRANDS = ['Medela', 'Momcozy', 'Spectra', 'Philips Avent', 'Lansinoh', 'Eufy', 'Other', "I haven't decided yet"];
+    var INCENTIVES = [
+        'Same price as Amazon or Walmart',
+        'Lower price than other retailers',
+        'Free shipping',
+        'Fast delivery',
+        'Free baby products with purchase',
+        'Assistance with group insurance reimbursement',
+        'Reliable customer service and warranty support',
+        'I would still prefer to purchase from my usual retailer',
+        "I'm not sure yet"
+    ];
+    // These two can't be combined with any other answer.
+    var INCENTIVE_EXCLUSIVE = ['I would still prefer to purchase from my usual retailer', "I'm not sure yet"];
     var GROUP_PLAN = [
         { value: 'yes', label: 'Yes' },
         { value: 'no', label: 'No' }
@@ -46,6 +59,7 @@
         brands: [],
         retailer: '',
         timing: '',
+        incentives: [],
         shopOpen: true,
         source: cfg.source || 'direct',
         campaign: cfg.campaign || '',
@@ -76,6 +90,10 @@
             state.pumpTypes = state.pumpTypes.filter(function (p) {
                 return PUMP_TYPES.some(function (o) { return o.value === p; });
             });
+            if (!Array.isArray(state.incentives)) {
+                state.incentives = [];
+            }
+            state.incentives = state.incentives.filter(function (i) { return INCENTIVES.indexOf(i) !== -1; });
             if (state.timing) {
                 state.timing = normalizeTiming(state.timing);
             }
@@ -488,7 +506,8 @@
         var body = state.shopOpen
             ? '<div class="bbib-shop-body"><fieldset><legend class="bbib-label">Which breast pump brands are you considering?</legend><span class="bbib-help" style="display:block;margin:6px 0">Select all that apply. No model selection needed.</span><div class="bbib-rows">' + brandHtml + '</div></fieldset>' +
               '<div class="bbib-field"><label class="bbib-label" for="retailer">Where are you planning to purchase?</label>' + selectHtml('retailer', RETAILERS, 'Select a retailer', state.retailer) + '</div>' +
-              '<div class="bbib-field"><label class="bbib-label" for="timing">When are you planning to buy?</label>' + selectHtml('timing', TIMINGS, 'Select a time frame', state.timing) + '</div></div>'
+              '<div class="bbib-field"><label class="bbib-label" for="timing">When are you planning to buy?</label>' + selectHtml('timing', TIMINGS, 'Select a time frame', state.timing) + '</div>' +
+              checkboxGroup('incentives', 'If BabyBrands Gift Club offered your preferred breast pump, what would encourage you to purchase directly from us instead of another retailer?', INCENTIVES.map(function (i) { return { value: i, label: i }; }), state.incentives, 'Select all that apply.') + '</div>'
             : '';
         return '<section class="bbib-shop"><button type="button" class="bbib-shop-toggle" data-action="toggle-shop" aria-expanded="' + (state.shopOpen ? 'true' : 'false') + '">Your breast pump shopping plans<span aria-hidden="true">' + (state.shopOpen ? '−' : '+') + '</span></button>' + body + '</section>';
     }
@@ -498,7 +517,7 @@
             // Shopping questions are hidden for "I don't plan to purchase a breast pump".
             return true;
         }
-        return state.brands.length > 0 && !!String(state.retailer || '').trim() && !!String(state.timing || '').trim();
+        return state.brands.length > 0 && !!String(state.retailer || '').trim() && !!String(state.timing || '').trim() && state.incentives.length > 0;
     }
 
     function areas() {
@@ -730,6 +749,7 @@
             state.brands = (response.brands || []).filter(function (b) { return BRANDS.indexOf(b) !== -1; });
             state.retailer = response.retailer || '';
             state.timing = normalizeTiming(response.timing || '');
+            state.incentives = (response.purchaseIncentives || []).filter(function (i) { return INCENTIVES.indexOf(i) !== -1; });
             if (data.insurer) {
                 state.insurer = data.insurer;
             }
@@ -814,6 +834,7 @@
             brands: buying ? state.brands : [],
             retailer: buying ? toApiRetailer(state.retailer) : '',
             timing: buying ? toApiTiming(state.timing) : '',
+            purchaseIncentives: buying ? state.incentives.slice() : [],
             noticeVersion: cfg.noticeVersion || ''
         };
         if (!hasPlan()) {
@@ -1135,6 +1156,22 @@
                             return brand !== value;
                         });
                     }
+                }
+                render();
+                return;
+            }
+            if (name === 'incentives') {
+                var incentive = event.target.value;
+                if (!event.target.checked) {
+                    state.incentives = state.incentives.filter(function (i) { return i !== incentive; });
+                } else if (INCENTIVE_EXCLUSIVE.indexOf(incentive) !== -1) {
+                    // "I would still prefer my usual retailer" / "I'm not sure yet" replace everything else.
+                    state.incentives = [incentive];
+                } else {
+                    state.incentives = state.incentives.filter(function (i) {
+                        return INCENTIVE_EXCLUSIVE.indexOf(i) === -1 && i !== incentive;
+                    });
+                    state.incentives.push(incentive);
                 }
                 render();
             }
