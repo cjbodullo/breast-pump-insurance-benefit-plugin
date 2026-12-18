@@ -25,7 +25,7 @@
         'Lower price than other retailers',
         'Free shipping',
         'Fast delivery',
-        'Free baby products with purchase',
+        '$75 worth of free baby products with purchase',
         'Assistance with group insurance reimbursement',
         'Reliable customer service and warranty support',
         'I would still prefer to purchase from my usual retailer',
